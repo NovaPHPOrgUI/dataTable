@@ -72,6 +72,11 @@ class DataTable {
     this.page.id = "page" + Math.random().toString(36).substring(2);
     this.element.appendChild(this.page);
 
+    this.errorElement = document.createElement("div");
+    this.errorElement.className = "text-error p-3";
+    this.errorElement.hidden = true;
+    this.element.appendChild(this.errorElement);
+
     this.data = [];
     this.totalRecords = 0;
     this.selectData = [];
@@ -177,6 +182,8 @@ class DataTable {
    * @param {TableOptions} config - 表格配置对象
    */
   load(config) {
+    if (this._destroyed) return;
+    const version = this._loadVersion = (this._loadVersion || 0) + 1;
     let that = this;
     $.loader(
       [
@@ -185,6 +192,7 @@ class DataTable {
         "URLUtils",
       ],
       function () {
+        if (that._destroyed || that._loadVersion !== version) return;
         that.config = Object.assign(
           {
             uri: "",
@@ -202,12 +210,13 @@ class DataTable {
             page: true,
             compact: "auto",
             resizable: true,
+            syncUrl: true,
           },
           config,
         );
-        that.currentPage = parseInt($.url.getParam("page") || "1");
-        that.pageSize = parseInt($.url.getParam("size") || that.config.pageSizes[0]);
-        if (typeof that.config.params === "string") {
+        that.currentPage = parseInt((that.config.syncUrl ? $.url.getParam("page") : null) || "1");
+        that.pageSize = parseInt((that.config.syncUrl ? $.url.getParam("size") : null) || that.config.pageSizes[0]);
+        if (that.config.syncUrl && typeof that.config.params === "string") {
           $.form.val(that.config.params, $.url.getAllParams());
         }
         that.element.classList.add("dt");
@@ -228,7 +237,9 @@ class DataTable {
         }
         that.columns = that.buildColumns();
         that.renderHead();
-        that.reload();
+        const pending = that._pendingReload;
+        that._pendingReload = null;
+        that.reload(pending?.params, pending?.reloadPage);
       },
     );
   }
@@ -248,22 +259,29 @@ class DataTable {
    * @param {boolean} reloadPage - 是否重置到第一页
    */
   reload(params = undefined, reloadPage = false) {
+    if (this._destroyed) return;
+    if (!this.config) {
+      this._pendingReload = {params, reloadPage};
+      return;
+    }
     if (typeof params === "boolean") reloadPage = params;
     if (typeof params === "object" && params !== null) this.config.params = params;
     if (reloadPage) {
       this.currentPage = 1;
-      $.url.setParam("page", "1");
+      if (this.config.syncUrl !== false) $.url.setParam("page", "1");
     }
     this.setSelected([], true);
+    this._loading?.close();
     // 首屏跟随 PJAX/NProgress，不再盖一层 Loading，否则侧栏切到列表页会「闪第二次」
     const loading = this._hasLoaded ? new Loading(this.element) : null;
+    this._loading = loading;
     loading?.show();
-    this.fetchData(() => {
+    this.fetchData((succeeded) => {
       // 当前页已无数据但总数不为零（如删掉了末页最后一条）：退回最后一页
       const lastPage = Math.max(1, Math.ceil(this.totalRecords / this.pageSize));
-      if (this.data.length === 0 && this.currentPage > lastPage) {
+      if (succeeded && this.data.length === 0 && this.currentPage > lastPage) {
         this.currentPage = lastPage;
-        $.url.setParam("page", String(lastPage));
+        if (this.config.syncUrl !== false) $.url.setParam("page", String(lastPage));
         loading?.close();
         this.reload();
         return;
@@ -271,19 +289,27 @@ class DataTable {
       try {
         this.renderBody();
         if (this.config.page) this.renderPage();
+        this._hasLoaded = true;
       } catch (e) {
         $.logger.error(e);
+      } finally {
+        loading?.close();
+        if (this._loading === loading) this._loading = null;
       }
-      this._hasLoaded = true;
-      loading?.close();
     });
   }
 
   /**
    * 获取表格数据
-   * @param {Function} callback - 请求结束后的回调（成功或失败都会调用）
+   * @param {Function} callback - 当前请求结束后的回调，参数表示是否成功获取数据
    */
   fetchData(callback) {
+    if (this._destroyed) return;
+    const version = this._requestVersion = (this._requestVersion || 0) + 1;
+    const current = () => !this._destroyed && this._requestVersion === version;
+    let succeeded = false;
+    this._request?.abort?.();
+    this._request = null;
     this.data = [];
     this.totalRecords = 0;
     const data = Object.assign(this.resolveParams(), {
@@ -293,21 +319,45 @@ class DataTable {
       sortOrder: this.sortOrder,
     });
 
-    $.ajax({
+    this._request = $.ajax({
       method: "GET",
       url: this.config.uri,
       headers: this.config.headers,
       data: data,
       success: (json) => {
+        if (!current()) return;
+        if (!json || typeof json !== "object" || (json.code !== undefined && json.code !== 200)) {
+          this.showError(json?.msg || "响应格式错误");
+          return;
+        }
+        if (json.data !== undefined && !Array.isArray(json.data)) {
+          this.showError("响应格式错误");
+          return;
+        }
+        if (this.errorElement) this.errorElement.hidden = true;
+        succeeded = true;
         this.data = json.data || [];
         this.totalRecords = json.count || 0;
       },
-      error: (xhr) => {
-        $.toaster.error("请求失败");
+      error: (xhr, status) => {
+        if (!current() || status === "abort") return;
+        this.showError("请求失败");
         console.error(xhr);
       },
-      complete: callback,
+      complete: () => {
+        if (!current()) return;
+        this._request = null;
+        callback(succeeded);
+      },
     });
+  }
+
+  showError(message) {
+    if (this.errorElement) {
+      this.errorElement.textContent = message;
+      this.errorElement.hidden = false;
+    }
+    $.toaster.error(message);
   }
 
   /**
@@ -317,9 +367,11 @@ class DataTable {
   resolveParams() {
     if (typeof this.config.params === "string") {
       const vals = $.form.val(this.config.params) || {};
-      Object.entries(vals).forEach(([key, value]) => {
-        $.url.setParam(key, value);
-      });
+      if (this.config.syncUrl !== false) {
+        Object.entries(vals).forEach(([key, value]) => {
+          $.url.setParam(key, value);
+        });
+      }
       return vals;
     }
     return Object.assign({}, this.config.params);
@@ -613,8 +665,10 @@ class DataTable {
       onPageChange: function (index, pageSize) {
         that.currentPage = index;
         that.pageSize = pageSize;
-        $.url.setParam("page", index);
-        $.url.setParam("size", pageSize);
+        if (that.config.syncUrl !== false) {
+          $.url.setParam("page", index);
+          $.url.setParam("size", pageSize);
+        }
         that.reload();
         if (that.config.events.onPaged) that.config.events.onPaged(index, pageSize);
       },
@@ -719,6 +773,15 @@ class DataTable {
    * 销毁表格实例
    */
   destroy() {
+    if (this._destroyed) return;
+    this._destroyed = true;
+    this._requestVersion = (this._requestVersion || 0) + 1;
+    this._loadVersion = (this._loadVersion || 0) + 1;
+    this._pendingReload = null;
+    this._request?.abort?.();
+    this._request = null;
+    this._loading?.close();
+    this._loading = null;
     this.endColumnResize();
     clearTimeout(this._hScrollTimer);
     this.wrap.removeEventListener("mousemove", this._onWrapMouseMove);
@@ -726,8 +789,10 @@ class DataTable {
     this.wrap.removeEventListener("scroll", this._onWrapScroll);
     this.wrap.remove();
     this.page.remove();
+    this.errorElement?.remove();
     this.element.classList.remove("dt", "table-mobile", "dt-break");
     this.data = [];
+    this.totalRecords = 0;
     this.selectData = [];
   }
 
