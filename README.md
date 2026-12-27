@@ -161,6 +161,6 @@ window.pageOnLoad = function () {
 
 ## 许可证
 
-Copyright (C) 2025 Ankio \<ankio@ankio.net\>
+Copyright (c) 2024-2026 Ankio \<ankio@ankio.net\>
 
-本项目以 [GNU General Public License v3.0](./LICENSE)（GPL-3.0）开源。
+本项目以 [MIT 协议](./LICENSE)开源。
