@@ -20,6 +20,34 @@
     max-width: 100%;
 }
 
+.dt.dt-narrow {
+    --dt-cell-pad-x: 0.5rem;
+    min-width: 0;
+}
+
+.dt-narrow mdui-page-btn .pg.pg-compact,
+.dt-narrow mdui-page-btn .pg-compact .pg-nav,
+.dt-narrow mdui-page-btn .pg-compact .pg-jump {
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.dt-narrow mdui-page-btn .pg-compact :is(.pg-nav, .pg-info, .pg-jump, .pg-limits, .pg-limits mdui-button) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.dt-narrow mdui-page-btn .pg-compact .pg-limits mdui-button::part(button) {
+    min-width: 0;
+    height: auto;
+}
+
+.dt-narrow mdui-page-btn .pg-compact .pg-limits mdui-button::part(label) {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .dt-wrap {
     position: relative;
     max-width: 100%;

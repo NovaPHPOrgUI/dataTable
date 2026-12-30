@@ -22,6 +22,7 @@ const DT_AUTO_MIN_WIDTH = 120;
  * 必须与 datatable.css 里 --dt-cell-pad-x（左右各 1rem）一致
  */
 const DT_CELL_PAD_X = 32;
+const DT_NARROW_CELL_PAD_X = 16;
 const DT_MIN_COLUMN_WIDTH = 40;
 
 /**
@@ -174,6 +175,8 @@ class DataTable {
    * @property {Object=}  headers                 [可选] 请求头
    * @property {number[]=} pageSizes              [可选] 分页大小选项
    * @property {boolean=} page                    [可选] 是否启用分页
+   * @property {boolean=} showHeader              [可选] 是否渲染表头，默认 true
+   * @property {boolean=} narrow                  [可选] 窄容器模式，默认 false
    * @property {boolean=} resizable               [可选] 是否允许调整列宽，默认 true
    */
 
@@ -208,6 +211,8 @@ class DataTable {
             headers: {},
             pageSizes: [5, 10, 20, 50, 100],
             page: true,
+            showHeader: true,
+            narrow: false,
             compact: "auto",
             resizable: true,
             syncUrl: true,
@@ -222,6 +227,7 @@ class DataTable {
         that.element.classList.add("dt");
         that.element.classList.toggle("table-mobile", !!that.config.mobile);
         that.element.classList.toggle("dt-break", !!that.config.break);
+        that.element.classList.toggle("dt-narrow", !!that.config.narrow);
         that.page.style.display = that.config.page ? "" : "none";
 
         if (that.config.height !== "auto") {
@@ -401,7 +407,7 @@ class DataTable {
 
   updateColumnLayout(columns) {
     // sticky 偏移用「内容宽 + 水平 padding」；选择列本身是 border-box 总宽
-    const outer = (w) => (w == null ? DT_AUTO_MIN_WIDTH : w) + DT_CELL_PAD_X;
+    const outer = (w) => (w ?? (this.config.narrow ? 0 : DT_AUTO_MIN_WIDTH)) + this.cellPadX();
 
     let offset = this.config.selectable ? DT_CHECK_WIDTH : 0;
     for (const col of columns.filter((col) => col.fixed === "left")) {
@@ -423,11 +429,15 @@ class DataTable {
     if (this._manualColumnWidths) this.table.style.width = minWidth + "px";
   }
 
+  cellPadX() {
+    return this.config.narrow ? DT_NARROW_CELL_PAD_X : DT_CELL_PAD_X;
+  }
+
   lockColumnWidths() {
     const cells = this.table.tHead.rows[0].cells;
     const offset = this.config.selectable ? 1 : 0;
     const widths = this.columns.map((_, index) =>
-      Math.max(1, cells[index + offset].getBoundingClientRect().width - DT_CELL_PAD_X),
+      Math.max(1, cells[index + offset].getBoundingClientRect().width - this.cellPadX()),
     );
     this.columns.forEach((col, index) => { col.width = widths[index]; });
     this._manualColumnWidths = true;
@@ -443,7 +453,7 @@ class DataTable {
         const cell = row.cells[colIndex + offset];
         this.applyColumnStyle(cell, col);
         const handle = cell.querySelector(".dt-resize-handle");
-        if (handle) handle.setAttribute("aria-valuenow", String(Math.round(col.width + DT_CELL_PAD_X)));
+        if (handle) handle.setAttribute("aria-valuenow", String(Math.round(col.width + this.cellPadX())));
       });
     }
   }
@@ -513,6 +523,9 @@ class DataTable {
    */
   renderHead() {
     this.endColumnResize();
+    const thead = this.table.tHead;
+    thead.replaceChildren();
+    if (!this.config.showHeader) return;
     const tr = document.createElement("tr");
     if (this.config.selectable) {
       const th = document.createElement("th");
@@ -543,7 +556,7 @@ class DataTable {
         handle.setAttribute("role", "separator");
         handle.setAttribute("aria-orientation", "vertical");
         handle.setAttribute("aria-label", "调整" + col.name + "列宽");
-        handle.setAttribute("aria-valuemin", String(DT_MIN_COLUMN_WIDTH + DT_CELL_PAD_X));
+        handle.setAttribute("aria-valuemin", String(DT_MIN_COLUMN_WIDTH + this.cellPadX()));
         handle.addEventListener("pointerdown", (e) => this.startColumnResize(e, index, handle));
         handle.addEventListener("click", (e) => e.stopPropagation());
         handle.addEventListener("keydown", (e) => {
@@ -557,8 +570,6 @@ class DataTable {
       }
       tr.appendChild(th);
     }
-    const thead = this.table.tHead;
-    thead.innerHTML = "";
     thead.appendChild(tr);
     for (const th of tr.cells) {
       const handle = th.querySelector(".dt-resize-handle");
@@ -660,6 +671,7 @@ class DataTable {
       pageIndex: that.currentPage,
       pageSizes: that.config.pageSizes,
       pageSize: that.pageSize,
+      showLimits: that.config.pageSizes.length > 1,
       total: that.totalRecords,
       compact: that.config.compact,
       onPageChange: function (index, pageSize) {
@@ -790,7 +802,7 @@ class DataTable {
     this.wrap.remove();
     this.page.remove();
     this.errorElement?.remove();
-    this.element.classList.remove("dt", "table-mobile", "dt-break");
+    this.element.classList.remove("dt", "table-mobile", "dt-break", "dt-narrow");
     this.data = [];
     this.totalRecords = 0;
     this.selectData = [];

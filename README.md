@@ -27,8 +27,10 @@ window.pageOnLoad = function () {
         height: 'auto',             // 表格高度（必填）
         break: true,                // 是否允许换行（可选，默认 false）
         page: true,                 // 是否分页（可选，默认 true）
+        showHeader: true,           // 是否渲染表头（可选，默认 true）
+        narrow: false,              // 窄容器模式（可选，默认 false）
         compact: 'auto',            // 分页极简视图：true/false/'auto'（小屏自动，默认）
-        pageSizes: [5, 10, 20, 50, 100], // 分页大小选项（可选）
+        pageSizes: [5, 10, 20, 50, 100], // 分页大小选项（可选）；仅提供一个值时隐藏选择器
         empty_msg: '空空如也',       // 空数据提示（可选）
         params: {},                 // 额外请求参数（可选，支持对象或表单选择器如 '#searchForm'）
         headers: {},                // 额外请求头（可选）
@@ -63,6 +65,10 @@ window.pageOnLoad = function () {
 移动端卡片布局不显示表头和调整手柄。
 
 通过表格配置 `resizable: false` 关闭全部列的调整，或在单个列配置中设置 `resizable: false`。
+
+## 窄容器和无表头
+
+侧栏等窄容器可启用 `narrow: true`：自动列不再预留 120px 内容宽度，缩减单元格左右留白，极简分页可换行。显式列宽、固定列和多选列仍保留必要宽度。用 `showHeader: false` 不渲染表头；行点击和分页不受影响，表头排序、多选全选及拖拽手柄不可用。
 
 ## Formatter 写法
 
