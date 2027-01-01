@@ -138,10 +138,15 @@
     bottom: 25%;
     right: 4px;
     width: 1px;
+    background: transparent;
+}
+
+.dt-table thead th:hover .dt-resize-handle::after,
+.dt-resize-handle:focus-visible::after {
     background: rgb(var(--mdui-color-outline-variant));
 }
 
-.dt-resize-handle:hover::after,
+.dt-table thead th:hover .dt-resize-handle:hover::after,
 .dt-resize-handle:focus-visible::after {
     background: rgb(var(--mdui-color-primary));
 }
