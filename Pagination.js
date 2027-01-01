@@ -54,6 +54,12 @@ function ensurePaginationStyle() {
       max-width: max-content;
       vertical-align: middle;
     }
+    mdui-page-btn .pg-limits mdui-button::part(button) {
+      background: rgb(var(--mdui-color-surface-container));
+    }
+    mdui-page-btn .pg-limits mdui-button:hover::part(button) {
+      background: rgb(var(--mdui-color-surface-container-highest));
+    }
     mdui-page-btn .pg-btn {
       appearance: none;
       border: 0;
@@ -98,9 +104,9 @@ function ensurePaginationStyle() {
       width: 3rem;
       height: 2rem;
       padding: 0 0.5rem;
-      border: 1px solid rgb(var(--mdui-color-outline));
-      border-radius: var(--mdui-shape-corner-small);
-      background: rgb(var(--mdui-color-surface));
+      border: 0;
+      border-radius: 9999px;
+      background: rgb(var(--mdui-color-surface-container));
       color: rgb(var(--mdui-color-on-surface));
       font: inherit;
       text-align: center;
@@ -110,8 +116,7 @@ function ensurePaginationStyle() {
     mdui-page-btn .pg-jump input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     mdui-page-btn .pg-jump input:focus {
       outline: none;
-      border-color: rgb(var(--mdui-color-primary));
-      box-shadow: 0 0 0 1px rgb(var(--mdui-color-primary));
+      box-shadow: 0 0 0 2px rgb(var(--mdui-color-primary));
     }
     @media (max-width: 600px) {
       mdui-page-btn .pg {
